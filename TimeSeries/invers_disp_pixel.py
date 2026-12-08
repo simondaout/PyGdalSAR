@@ -552,7 +552,12 @@ if apsf is not None:
     minaps= np.nanpercentile(inaps,2)
     index = np.flatnonzero(inaps<minaps)
     inaps[index] = minaps
-    inaps = inaps[indexd]
+    # file with all dates: apply the --dateslim selection; file already restricted: keep it
+    Ntot = cube.size // (nlign*ncol)
+    if len(inaps) == Ntot:
+        inaps = inaps[indexd]
+    elif len(inaps) != len(indexd):
+        sys.exit('--aps: {} values in {}, expected {} (all dates) or {} (selected dates)'.format(len(inaps), apsf, Ntot, len(indexd)))
     print('Output uncertainties for first iteration:', inaps)
 
 if vectf is not None:
@@ -772,7 +777,7 @@ def consInvert(A, b, sigmad, ineq='yes', cond=1e-6, iter=60, acc=5e-4, equality=
         # Initialisation
         if indexpo is not None and len(indexpo) > 0:
             Ain = np.delete(A, indexpo, axis=1)
-            Win = np.diag(1.0 / np.delete(sigmad, indexpo))
+            Win = np.diag(1.0 / sigmad)  # one weight per date: only columns of A are removed
             mtemp = np.linalg.lstsq(Win @ Ain, Win @ b, rcond=cond)[0]
 
             # Réinsérer les post-sismiques
