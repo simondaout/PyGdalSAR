@@ -872,10 +872,10 @@ if __name__ == '__main__':
         ax1 = fig.add_subplot(1, 2, 1)
 
         # selection des baselines non nulles
-        idx = np.flatnonzero(bp)
-        dates_temp = dates[idx]
-        idates_temp = idates[idx]
-        bp_temp = bp[idx]
+        index = np.flatnonzero(bp)
+        dates_temp = dates[index]
+        idates_temp = idates[index]
+        bp_temp = bp[index]
         N_temp = len(bp_temp)
 
         # Conversion des dates au format numérique pour matplotlib
