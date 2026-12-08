@@ -666,6 +666,9 @@ if __name__ == '__main__':
         dmin = str(int(np.min(dates))) + '0101'
         dmax = str(int(np.max(dates))+1) + '0101'
 
+    # number of dates before --dateslim selection
+    Ntot = len(dates)
+
     # clean dates
     indexd = np.flatnonzero(np.logical_and(dates<=datemax,dates>=datemin))
     idates,dates = idates[indexd],dates[indexd]
@@ -1184,6 +1187,15 @@ if __name__ == '__main__':
         kernels[l].m = np.ones((new_lines,new_cols))*float('NaN')
         kernels[l].sigmam = np.ones((new_lines,new_cols))*float('NaN')
 
+    def select_dates(values, name):
+        # input file with all dates: apply the --dateslim selection
+        if len(values) == Ntot:
+            return values[indexd]
+        # input file already restricted to the selected dates
+        if len(values) == N:
+            return values
+        raise ValueError('{}: {} values, expected {} (all dates) or {} (selected dates)'.format(name, len(values), Ntot, N))
+
     # APS: σ_APS + ε
     if arguments["--aps"] is None:
         in_aps = np.ones(N, dtype=np.float32)
@@ -1191,6 +1203,7 @@ if __name__ == '__main__':
         fimages  = arguments["--aps"]
         raw      = np.loadtxt(fimages, comments='#', dtype='f')
         _aps_raw = (raw[:, -1] if raw.ndim == 2 else raw.flatten()).astype(np.float32)
+        _aps_raw = select_dates(_aps_raw, '--aps')
         in_aps = _aps_raw + arguments["--cte_coh"]         # σ_APS + ε
         logger.info(f'APS: raw min={_aps_raw.min():.3f} max={_aps_raw.max():.3f} '
                 f'→ in_aps (+ ε): min={in_aps.min():.3f}')
@@ -1202,6 +1215,7 @@ if __name__ == '__main__':
         fimages  = arguments["--rms"]
         raw      = np.loadtxt(fimages, comments='#', dtype='f')
         _rms_raw = (raw[:, -1] if raw.ndim == 2 else raw.flatten()).astype(np.float32)
+        _rms_raw = select_dates(_rms_raw, '--rms')
         in_rms = np.clip(_rms_raw, arguments["--cte_coh"], None)
         logger.info(f'RMS: raw min={_rms_raw.min():.3f} max={_rms_raw.max():.3f} '
                 f'→ in_rms (max ε): min={in_rms.min():.3f}')
@@ -1237,7 +1251,7 @@ if __name__ == '__main__':
             # Initialisation
             if indexpo is not None and len(indexpo) > 0:
                 Ain = np.delete(A, indexpo, axis=1)
-                Win = np.diag(1.0 / np.delete(sigmad, indexpo))
+                Win = np.diag(1.0 / sigmad)  # one weight per date: only columns of A are removed
                 mtemp = np.linalg.lstsq(Win @ Ain, Win @ b, rcond=cond)[0]
 
                 # Réinsérer les post-sismiques
@@ -1294,7 +1308,9 @@ if __name__ == '__main__':
         try:
             varx = np.linalg.pinv(A.T @ A)
             res2 = np.sum((b - A @ fsoln) ** 2)
-            scale = 1. / (A.shape[0] - A.shape[1])
+            dof = A.shape[0] - A.shape[1]
+            # no redundancy (dof <= 0): uncertainties are undefined
+            scale = 1. / dof if dof > 0 else np.nan
             sigmam = np.sqrt(scale * res2 * np.diag(varx))
         except np.linalg.LinAlgError:
             sigmam = np.full(A.shape[1], np.nan)
@@ -3310,7 +3326,7 @@ if __name__ == '__main__':
         m = np.ones((M), dtype=np.float32)*float('NaN')
         sigmam = np.ones((M), dtype=np.float32)*float('NaN')
 
-        if kk > N/6:
+        if kk > max(N/6, M):
             G=np.zeros((kk,M), dtype=np.float32)
             # Build G family of function k1(t),k2(t),...,kn(t): #
             #                                                   #
